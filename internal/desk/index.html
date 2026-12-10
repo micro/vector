@@ -8,7 +8,7 @@
 @media(max-width:760px){header{padding:16px 5%}header small{max-width:140px;text-align:right}.layout{display:block;padding:24px 5%}.incidents{display:grid;gap:8px}.incident{min-width:0;margin:0;padding:12px;display:grid;grid-template-columns:60px 1fr auto;gap:10px;align-items:center}.incident strong{margin:0}.incident .badge{align-self:center}.cards{grid-template-columns:1fr}.title{margin-top:24px}h1{font-size:25px}.card{padding:18px}.row{align-items:flex-start;flex-direction:column}}
 </style></head>
 <body>
-<header><a class="brand" href="/"><span class="logo">V</span>Vector Mobility</a><small>Operations · Demo operator</small></header>
+<header><a class="brand" href="/"><span class="logo">V</span>Vector Mobility</a><nav><a href="/">Book a ride</a> · <a href="/operations">Operations demo</a></nav></header>
 <div class="banner">Local demonstration · Simulated rides and messages · No AI investigation yet</div>
 <div class="layout">
 <aside aria-label="Incidents"><div class="eyebrow">Operations desk</div><h2 style="margin-top:10px">Incidents</h2><div class="incidents">{{range .Cases}}<a class="incident {{if eq .ID $.Case.ID}}active{{end}}" href="/?case={{.ID}}" {{if eq .ID $.Case.ID}}aria-current="page"{{end}}><small>{{.ID}}</small><strong>{{.Title}}</strong><span class="badge">{{.Status}}</span></a>{{end}}</div></aside>

@@ -24,6 +24,8 @@ func Open(path string) (*sql.DB, error) {
 	}
 	db.SetMaxOpenConns(1)
 	if _, err = db.Exec(`PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;
+ CREATE TABLE IF NOT EXISTS quotes (id TEXT PRIMARY KEY, data TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS bookings (id TEXT PRIMARY KEY, data TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS rides (id TEXT PRIMARY KEY, passenger TEXT NOT NULL, pickup TEXT NOT NULL, destination TEXT NOT NULL, vehicle TEXT NOT NULL, status TEXT NOT NULL, event TEXT NOT NULL, replacement TEXT NOT NULL DEFAULT '', approved_by TEXT NOT NULL DEFAULT '', approved_at TEXT NOT NULL DEFAULT '');
  CREATE TABLE IF NOT EXISTS fleet (id TEXT PRIMARY KEY, status TEXT NOT NULL, report TEXT NOT NULL, observed_at TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS cases (id TEXT PRIMARY KEY, ride TEXT NOT NULL, title TEXT NOT NULL, request TEXT NOT NULL, status TEXT NOT NULL, resolved_by TEXT NOT NULL DEFAULT '', resolved_at TEXT NOT NULL DEFAULT '');

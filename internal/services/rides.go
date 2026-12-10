@@ -3,7 +3,9 @@ package services
 import (
 	"context"
 	"database/sql"
+	"github.com/micro/vector/internal/ride"
 	"go-micro.dev/v6/errors"
+	"sync"
 	"time"
 )
 
@@ -20,6 +22,8 @@ type Ride struct {
 	ApprovedAt  string `json:"approved_at"`
 }
 type Rides struct {
+	Provider ride.Provider
+	bookMu   sync.Mutex
 	DB       *sql.DB
 	Approval Approval
 }

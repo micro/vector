@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 
+	"github.com/micro/vector/internal/ride"
 	"github.com/micro/vector/internal/services"
 	"go-micro.dev/v6/client"
 	"go-micro.dev/v6/metadata"
@@ -24,12 +25,29 @@ type Desk struct {
 	client   client.Client
 	approval string
 	csrf     string
+	provider ride.Provider
 }
 
-func New(c client.Client, approval string) http.Handler {
+func New(c client.Client, approval string, providers ...ride.Provider) http.Handler {
 	d := &Desk{client: c, approval: approval, csrf: rand.Text()}
+	if len(providers) > 0 {
+		d.provider = providers[0]
+	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", d.index)
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("case") != "" {
+			d.index(w, r)
+		} else {
+			d.booking(w, r)
+		}
+	})
+	mux.HandleFunc("GET /operations", d.index)
+	mux.HandleFunc("GET /rides/{id}", d.booking)
+	mux.HandleFunc("GET /quotes/{id}", d.booking)
+	mux.HandleFunc("POST /locations", d.locations)
+	mux.HandleFunc("POST /quotes", d.quote)
+	mux.HandleFunc("POST /rides/book", d.book)
+	mux.HandleFunc("POST /rides/{id}/{action}", d.tripAction)
 	mux.HandleFunc("POST /cases/{id}/{action}", d.action)
 	protected := http.NewCrossOriginProtection().Handler(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
