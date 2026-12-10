@@ -4,7 +4,48 @@ A reference platform for a fictional autonomous ride-hailing company, built with
 
 Passengers book rides. Fleet managers look after vehicles. Operations teams handle disruptions. Apps give each person a workspace, agents help them investigate and act, and services own the business records and rules.
 
-**Status: product development brief. Nothing is implemented yet.** All passengers, rides and vehicle events will be simulated. Vector is a proposed reference implementation, not a customer case study or an autonomous driving system.
+**Status: first standalone implementation.** The operations desk runs locally with three Go Micro RPC services and persistent simulated records. You can review incidents, approve a replacement, record a passenger message and resolve a case. AI investigation, passenger and fleet-manager apps, and MCP access are still planned. This is not a customer deployment or an autonomous driving system.
+
+## Run locally
+
+Requires Go 1.26 or later and a C compiler (SQLite uses CGO).
+
+```sh
+git clone https://github.com/micro/vector.git
+cd vector
+go run .
+```
+
+Open **http://127.0.0.1:8080**. No Mu server, model key or external infrastructure is required. One executable starts the web app and the Rides, Fleet and Support RPC services, using a shared in-memory registry. Each RPC server listens only on loopback.
+
+Open **VM-1042**, review the passenger request and the ride and vehicle records, then approve a replacement. Write and approve a passenger message separately, and resolve the incident when finished. VM-1043 contains conflicting fleet reports; VM-1044 already has a replacement.
+
+All actions are simulated. The interface identifies the user as **Demo operator**; it has no login or production identity integration. It intentionally accepts only a loopback listen address. For a remote server, use an SSH tunnel rather than publishing this unauthenticated demo.
+
+```sh
+go build -o vector .
+./vector -address 127.0.0.1:8080 -data data/vector.db
+```
+
+Records, approval attribution and outcomes survive restarts in `data/vector.db`. Restarting does not reset scenarios. To start fresh without deleting saved work, use a new database path, for example `-data data/fresh.db`. Run only one Vector process per database.
+
+![Vector operations desk](docs/operations.png)
+
+## Development
+
+```sh
+go test -race ./...
+go vet ./...
+go build ./...
+```
+
+The integration test starts the real RPC services and drives the HTTP interface. It covers approval enforcement, cross-origin protection, repeated and concurrent submissions, changed message inputs, resolution and persistence after reopening the database.
+
+The next step is an operations agent that reads these same services and presents evidence. It will not receive the desk's private action-approval credential. First establish the manual experience; then measure whether the agent improves it.
+
+## Product direction
+
+The following research and architecture describe the intended platform. The delivery stages include work that is not implemented yet.
 
 ## What existing platforms show
 
