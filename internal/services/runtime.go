@@ -2,10 +2,12 @@ package services
 
 import (
 	"database/sql"
+	"github.com/micro/vector/internal/ride"
 	"go-micro.dev/v6/client"
 	"go-micro.dev/v6/registry"
 	"go-micro.dev/v6/server"
 	"go-micro.dev/v6/service"
+	"time"
 )
 
 // Runtime runs independent RPC services in one process with shared discovery.
@@ -14,14 +16,18 @@ type Runtime struct {
 	services []service.Service
 }
 
-func Start(db *sql.DB, approval Approval) (*Runtime, error) {
+func Start(db *sql.DB, approval Approval, providers ...ride.Provider) (*Runtime, error) {
+	var provider ride.Provider
+	if len(providers) > 0 {
+		provider = providers[0]
+	}
 	reg := registry.NewMemoryRegistry()
-	rt := &Runtime{Client: client.NewClient(client.Registry(reg), client.ContentType("application/json"))}
+	rt := &Runtime{Client: client.NewClient(client.Registry(reg), client.ContentType("application/json"), client.RequestTimeout(25*time.Second))}
 	for _, item := range []struct {
 		name    string
 		handler any
 	}{
-		{"vector.rides", &Rides{DB: db, Approval: approval}},
+		{"vector.rides", &Rides{DB: db, Approval: approval, Provider: provider}},
 		{"vector.fleet", &Fleet{DB: db}},
 		{"vector.support", &Support{DB: db, Approval: approval}},
 	} {
