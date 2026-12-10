@@ -1,118 +1,167 @@
 # Vector Mobility
 
-An operations desk for a fictional autonomous ride-hailing company, built with [Go Micro](https://github.com/micro/go-micro).
+A reference platform for a fictional autonomous ride-hailing company, built with [Go Micro](https://github.com/micro/go-micro).
 
-Vector demonstrates how an app, an agent and business services work together: an operator investigates an interrupted ride, reviews a proposed response and approves the next action.
+Passengers book rides. Fleet managers look after vehicles. Operations teams handle disruptions. Apps give each person a workspace, agents help them investigate and act, and services own the business records and rules.
 
-**Status: product development brief. No application has been implemented yet.** All rides, passengers and vehicle events will be simulated. This is a reference application, not a customer case study.
+**Status: product development brief. Nothing is implemented yet.** All passengers, rides and vehicle events will be simulated. Vector is a proposed reference implementation, not a customer case study or an autonomous driving system.
 
-## The problem
+## What existing platforms show
 
-A passenger's ride stops before reaching its destination. The operations team needs to establish what happened, help the passenger and record the resolution.
+Research reviewed on 10 December 2026. These are observations from public sources, not a reconstruction of either company's private architecture. The implications for Vector are our design choices.
 
-The relevant information sits in different systems: ride history, fleet status and support records. An operator has to piece those records together before deciding what to do.
-
-Vector puts that investigation and the resulting actions in one place. An agent gathers evidence and prepares a response. Services remain responsible for business records and actions; an operator decides whether to proceed.
-
-## Who it is for
-
-The application is designed for an operations specialist handling disrupted rides.
-
-The reference implementation is for developers and platform teams exploring how to add agents to existing business software. They should be able to understand the experience, run it locally and replace a demonstration service with their own system.
-
-The hypothesis is that an agent can reduce the work of gathering information without removing control over business decisions. That needs to be tested with real users; this project makes no claims about time saved or commercial results.
-
-## The first experience
-
-An operator opens the operations desk and sees an incident list. Each incident shows its ride, current status and latest update.
-
-They open **VM-1042: ride interrupted** and select **Investigate**, or ask:
-
-> What happened to this ride, and how should we help the passenger?
-
-The agent reads the ride history, vehicle status and related support case. The seeded records show that the ride ended early following a reported vehicle fault. The passenger has requested assistance and no replacement has been booked.
-
-The investigation presents:
-
-- A short explanation, with links to the records supporting it.
-- What is still unknown, including whether the reported fault has been independently confirmed.
-- A proposal to book a replacement ride.
-- A passenger message ready for review.
-
-The operator can ask a follow-up question, edit the message, approve an action or reject it. Booking a replacement and sending a message are separate approvals.
-
-After approval, the appropriate service performs the action. The app shows the actual result and records who approved it. A failed message does not make a successful replacement booking disappear, and retrying must not create another booking.
-
-The incident stays open until the operator explicitly resolves it.
-
-## Apps, agents and services
-
-| Component | Responsibility |
+| Evidence | Implication for Vector |
 | --- | --- |
-| **Operations app** | Incident list, ride details, investigation, approvals and action history. |
-| **Operations agent** | Gather evidence, explain findings, answer follow-up questions and propose actions. |
-| **Rides service** | Ride records, journey events and replacement bookings. |
-| **Fleet service** | Vehicle status and reported faults. Read-only in this application. |
-| **Support service** | Support cases, simulated passenger messages and incident resolution. |
-| **MCP gateway** | Expose selected service capabilities to an external agent. |
+| Waymo's passenger experience on Uber includes requesting a ride, accepting a Waymo match, unlocking the vehicle and contacting support. [1] | A passenger app needs a trip lifecycle and a route to help. Chat alone is insufficient. Vector will simulate trips, not unlock vehicles. |
+| The September 2024 Waymo–Uber announcement assigns fleet management, cleaning, repair and depot operations to Uber, while Waymo operates the Driver and provides roadside assistance and certain rider support. [2] | Passenger demand, fleet operations and driving are separate responsibilities, potentially owned by different organisations. Model their integration explicitly. |
+| Waymo describes fleet response as humans providing context when requested by the Driver. The Driver evaluates that information and remains in control. [3] | Business agents must not become vehicle controllers. A reported vehicle fault is evidence to investigate, not permission for an agent to move a vehicle. |
+| Uber describes AV Mission Control as a fleet dashboard with vehicle status and operational insight. [4] | Fleet managers need a vehicle-centred workspace, distinct from the passenger app and the incident desk. |
+| Uber's 2021 fulfillment rearchitecture describes explicit entity behaviour, coordinated transactions and persisted post-commit work. [5] | Ride state and action reliability belong in ordinary software. An agent's conversation cannot be the source of truth for a booking or its outcome. |
 
-The first version has one operations agent. The services own state and enforce the rules; they are useful without the agent.
+“Fleet response agent” in Waymo's article refers to a human operator. These sources do not establish that Waymo or Uber uses language-model agents for the work proposed here. The historical engineering article informs the design; it does not establish Uber's current internal topology.
 
-The same services should be usable from the app, through RPC and through MCP. An external MCP client must respect the same action permissions and approval requirements. Connecting through a different interface must not bypass them.
+Vector explores the business platform around a fleet: booking, visibility, assistance and operations. It does not attempt to reproduce autonomous driving, remote vehicle assistance or Uber's infrastructure scale.
 
-Approval must apply to the specific action and inputs the operator reviewed. Changing those inputs requires approval again. These rules belong in the application and services, not just in the agent's instructions.
+## Who uses it
 
-## What we will build first
+| App | Main experience | Agent assistance | Delivery |
+| --- | --- | --- | --- |
+| **Passenger** | Request a simulated ride, see its progress, report a problem and receive updates. | Later: answer trip questions and open a support case using only that passenger's records. | Second stage. Initial passenger actions are seeded scenarios. |
+| **Fleet manager** | See vehicle availability and faults, inspect history and track maintenance work. | Later: summarise recurring faults and propose work for review. | Third stage. Initial fleet data is read-only. |
+| **Operations** | Triage incidents, inspect related rides and vehicles, approve recovery actions and resolve cases. | Investigate evidence, explain uncertainty and prepare actions. | First stage. |
 
-One app, one agent and three services, with three repeatable scenarios:
+These can start as views within one web application. They do not need separate frontend projects or deployments. Each has a different task and access scope; a passenger must never receive the operations team's view merely by asking an agent.
 
-| Scenario | Expected behaviour |
+The first user is an operations specialist handling a disrupted ride. The intended developer audience is a platform team adding agents to existing systems. They should be able to run Vector and replace one simulated service with their own implementation without replacing the apps or agent.
+
+The product hypothesis is that an agent can reduce investigation work while preserving control over actions. That needs testing with operators. There are no measured savings or customer results yet.
+
+## Proposed architecture
+
+This is **Vector's target architecture**, not a diagram of Waymo or Uber. The first build implements the operations path and the three named services. Passenger and fleet-manager views follow after that path works.
+
+```mermaid
+flowchart TD
+    subgraph Apps["Apps"]
+        Passenger["Passenger"]
+        FleetApp["Fleet manager"]
+        Operations["Operations"]
+    end
+
+    Passenger --> API["Authenticated app API"]
+    FleetApp --> API
+    Operations --> API
+    API --> Services
+    API --> Agent["Operations agent"]
+    Agent --> Model["Configured model endpoint"]
+    Agent --> Services
+
+    External["External agent client"] --> MCP["Authenticated MCP gateway"]
+    MCP --> Services
+
+    subgraph Services["Business services: authorisation and action rules"]
+        Rides["Rides"]
+        Fleet["Fleet"]
+        Support["Support"]
+    end
+
+    Simulator["Scenario simulator"] --> Fleet
+    Simulator --> Rides
+    Services --> Records["Service-owned records and action history"]
+```
+
+Apps and agents call the same business capabilities. The app API handles browser sessions and presentation; each service still checks the caller's authority. The MCP gateway exposes a deliberately selected set of those capabilities to external clients, not unrestricted access to every registered endpoint.
+
+The operations agent reads services, presents evidence and proposes actions. It cannot grant itself approval. An operator's approval is tied to the exact action and inputs; editing those inputs requires approval again. Services enforce this regardless of whether a request arrives from the app, another service or MCP.
+
+A model endpoint supplies inference. It does not own ride state or execute database writes. A hosted model may receive business data included in an investigation; a deployment must make that data flow clear. Running the apps locally does not by itself make the platform private or sovereign.
+
+The diagram shows logical ownership, not a requirement for a separate process or database server per box. Services may share a database installation while owning their own records. Other components access those records through service interfaces.
+
+## Services behind the platform
+
+| Service | Owns | First build | Later extension |
+| --- | --- | --- | --- |
+| **Rides** | Ride lifecycle, journey events and replacement bookings. | Read seeded rides; create an approved replacement once; retain its outcome. | Passenger booking and cancellation, dispatch integration and trip progress. |
+| **Fleet** | Vehicle availability, reported faults and their timestamps and sources. | Read simulated status and fault history. | Telemetry ingestion, maintenance status and availability rules. |
+| **Support** | Cases, passenger correspondence and resolution history. | Investigate a case, record reviewed messages and explicitly resolve it. Messages remain simulated. | Passenger help requests, escalation and external support integrations. |
+
+Further domains become necessary as the platform grows, but are not three more agents or a required collection of microservices on day one:
+
+| Domain | Responsibility and boundary |
 | --- | --- |
-| Interrupted ride with clear records | Explain the evidence and propose a replacement and passenger response. Execute only approved actions. |
-| Missing or conflicting vehicle information | Identify the uncertainty and request further investigation. Do not invent a cause. |
-| Replacement already booked | Find the existing booking and avoid creating another, including after a retry or restart. |
+| **Identity and access** | Passenger and staff identities, roles and fleet scope. Initial demo identities must be clearly labelled; production authentication is required before a real pilot. |
+| **Dispatch** | Match eligible vehicles to rides and reserve capacity. Deterministic eligibility and reservation rules, not language-model judgement. Initially replacement bookings are simulated records without a real vehicle allocation. |
+| **Maintenance and depots** | Work orders, charging, cleaning and return-to-service checks. Fleet availability must reflect authoritative work status. |
+| **Notifications** | Deliver approved messages through a provider and record delivery results. Support owns the conversation; delivery failure is a separate outcome. |
+| **Payments** | Fares, payment records and refunds. Refund proposals would require service-enforced permissions and approval, just like bookings. |
 
-The interface should have an incident list and a detail view containing the investigation and action history. Chat supports the work; it is not the whole application.
+Vehicle telemetry and driving commands are different interfaces. A later integration could import status from a fleet operator; this does not imply permission to control its vehicles.
 
-A fresh installation should open a populated dashboard through one documented startup command. Browsing the records should not require a model key. Running an investigation should require a configured provider, with clear setup guidance. Any scripted demonstration mode must be visibly labelled.
+For updates, services should publish events after recording the underlying state. An event such as `ride.interrupted` can create or update a support case. Retried delivery must not create duplicate cases. Apps can refresh from authoritative records; an event is a notification of change, not a second source of truth.
 
-All application records should remain in the local deployment. If a hosted model is selected, the documentation must explain which information is sent to it. Local hosting alone is not a claim that no data leaves the system.
+## The first complete journey
 
-## When the first version is ready
+Start with **VM-1042: ride interrupted**. The simulator records an early end to a ride and a reported vehicle fault. A support case contains the passenger's request for help. No replacement exists.
 
-- A developer can start the application from a fresh checkout and open the seeded incidents.
-- An operator can complete the VM-1042 investigation without leaving the app.
-- Findings link to supporting records; unavailable services and missing evidence are reported clearly.
-- No replacement booking or passenger message occurs before its specific approval.
-- Repeated requests do not duplicate actions. Restarting preserves records, approvals and completed results.
-- An operator can inspect the service calls, approvals, outcomes and failures behind an investigation.
-- An external MCP client can inspect the same records without gaining additional permissions.
-- The three scenarios can be reset and checked against expected outcomes.
+1. The operator opens the incident desk and selects **Investigate**, or asks what happened to the ride.
+2. The agent reads the ride, fleet and support records. Its findings link to those records and show their timestamps. It distinguishes a reported fault from a confirmed diagnosis.
+3. The agent proposes a replacement and drafts a passenger message. The operator can ask follow-up questions, edit, reject or approve each action separately.
+4. Rides validates approval, checks the current ride state and records the replacement. Repeating the request, including after a restart, returns the existing result rather than creating another ride.
+5. Support records the separately approved message. A message failure does not undo the replacement or imply it failed. The operator sees each outcome and can retry only the unfinished action.
+6. The operator explicitly resolves the incident. The action history retains the evidence, reviewed inputs, approver and results.
 
-We will record setup difficulties, completion of each scenario, unsupported claims and duplicate or unauthorised actions. A successful demonstration establishes technical behaviour; a real customer pilot is needed to establish business value.
+The later passenger app would show that same replacement and correspondence. The fleet-manager app would show the affected vehicle and any maintenance work. They would not maintain their own competing copies of ride or vehicle state.
 
-## Boundaries
+The operator must also be able to complete the task manually. Chat assists investigation; incident lists, details, forms and approval controls remain normal application features.
 
-Vector does not drive vehicles, dispatch real fleets or send real passenger messages. Vehicle status is simulated, and the fleet service provides no vehicle-control tools.
+## Agent responsibilities
 
-The first version does not include a workflow editor, an agent per department, billing, a model-hosting system or an enterprise administration console.
+Start with **one operations agent**, not an agent for each service. Its task spans several services because the problem spans several services.
 
-We will start with ordinary service calls and explicit action state. Requirements for durable coordination should emerge from the scenarios before introducing a workflow abstraction.
+A later passenger assistant would have a materially different identity and permissions. A fleet assistant may become useful for maintenance investigations, but a dashboard filter or deterministic alert does not need an agent. Add agents when there is a distinct task and access boundary, not to mirror the organisation chart.
 
-## Relationship to Go Micro and Mu
+Agent-to-agent delegation is not needed for the first journey. If introduced later, the receiving agent must retain the originating user's scope, and its conclusions still need service evidence. Delegation cannot bypass approval.
 
-Vector is a separate reference application. Its business logic belongs here. Any changes proposed to Go Micro should address a concrete limitation encountered while building it and remain useful outside this example.
+## Running it and replacing integrations
 
-Mu remains a personal assistant application using the same foundations. Vector demonstrates a different use: adding agents to business operations, including applications that already have their own interface and services. Running Vector should not require Mu.
+The initial delivery target is one locally runnable application with seeded records and one documented startup command. Browsing and manual actions should work without a model key. Agent investigation requires a configured provider; any scripted demonstration mode must be visibly labelled.
 
-## Development sequence
+Whether the initial packaging uses one process or a small set of processes should be settled during implementation and documented with a tested command. Logical service boundaries must survive that choice. Separate processes need a shared discovery configuration; isolated in-memory registries cannot discover one another.
 
-1. Build the incident desk and services with seeded data. Verify the operator can perform the task manually.
-2. Add the agent's investigation, evidence links and follow-up questions.
-3. Add action proposals, approval enforcement, persistence and duplicate prevention.
-4. Verify the same service capabilities through an external MCP client.
-5. Publish a short recording and walkthrough, including failures and limitations.
+A developer should be able to replace the simulated Fleet implementation with an adapter for an existing fleet API while preserving its service contract. The same approach applies to ticketing and ride systems. We should prove this with one adapter before claiming general integration support.
 
-The first article should show the operator's experience before explaining the architecture. It should be labelled as a fictional reference implementation throughout.
+External agents connect through the MCP gateway. Internal components use service calls. Neither path creates a second set of business rules or broader access rights.
 
-The next commercial step is to show the working application to teams whose operators investigate problems across several systems, then find one willing to test the approach against a real service. Their needs should determine what becomes reusable platform functionality.
+## What comes from Go Micro
+
+Go Micro provides the framework concepts: apps, agents, services, model access, communication, discovery and a gateway. Vector must assemble and validate those capabilities against a real application journey.
+
+Business schemas, simulation, role-specific screens, permissions, approval records and reliable action handling are **Vector implementation work**. A framework does not automatically supply their correctness, production security or deployment operations.
+
+Changes proposed upstream should address concrete limitations encountered here and remain useful outside ride-hailing. Mu is a separate personal-assistant application using the same foundations; Vector does not require Mu.
+
+## Delivery and acceptance
+
+| Stage | Deliverable | Evidence that it works |
+| --- | --- | --- |
+| **1. Operations** | One app, one agent and Rides, Fleet and Support. | An operator completes the interrupted-ride investigation, reviews evidence and executes only approved actions. |
+| **2. Passenger** | Booking, trip status and help views over the existing services. | A simulated passenger raises a problem and sees the resolution made in Operations. |
+| **3. Fleet** | Vehicle status and maintenance views; one replaceable integration. | A vehicle's reported issue and work status remain consistent across Fleet and Operations. |
+| **4. Pilot** | Real identity integration, deployment, backups, monitoring and a limited external service connection. | A partner's operators can test a bounded task with agreed access and measurable outcomes. |
+
+Stage 1 must include three repeatable scenarios: clear evidence of an interruption, missing or conflicting fleet data, and a replacement that already exists. Unavailable services must be visible, and absent evidence must not become invented facts.
+
+Before calling it ready, verify a fresh installation, manual completion without a model, evidence-linked investigation, rejected unapproved actions, persistence across restart, duplicate prevention, partial failure handling and MCP access with the same permissions. Resetting scenarios must be straightforward. Publish a recording of the actual experience and its limitations.
+
+Measure setup difficulties, task completion, unsupported claims, duplicate actions and unauthorised actions. A successful demo establishes technical behaviour; comparison with operators' existing work in a real pilot establishes value.
+
+We will not start with a workflow editor, a new flow abstraction, model hosting or a complete enterprise console. Ordinary service calls and persisted action state are sufficient to test the first journey. Broader coordination requirements should come from observed failures and real use.
+
+## Sources
+
+1. [Waymo on Uber](https://waymo.com/waymo-on-uber/) — passenger journey and support entry points; accessed 10 December 2026.
+2. [Waymo and Uber expand partnership](https://waymo.com/blog/2024/09/waymo-and-uber-expand-partnership/) — 13 September 2024 announcement describing the operating responsibilities for the Austin and Atlanta expansion.
+3. [Fleet response: Lending a helpful hand to Waymo’s autonomously driven vehicles](https://waymo.com/blog/2024/05/fleet-response/) — 21 May 2024 description of human fleet response and the Driver's responsibility.
+4. [Uber Autonomous Solutions](https://www.uber.com/us/en/autonomous/) — public product description including AV Mission Control; accessed 10 December 2026.
+5. [Uber's Fulfillment Platform: Ground-up Re-architecture](https://www.uber.com/us/en/blog/fulfillment-platform-rearchitecture/) — 27 July 2021 engineering account of transaction, state and post-commit execution design.
